@@ -1,49 +1,46 @@
 import { cookies } from 'next/headers';
+import {
+  ADMIN_COOKIE_NAME,
+  ADMIN_SESSION_TTL_SECONDS,
+  createAdminToken,
+  verifyAdminToken,
+  type AdminSession,
+} from './admin-token';
 
-const ADMIN_COOKIE_NAME = 'capella_admin';
-
-export function verifyApiKey(request: Request): boolean {
-  const apiKey = request.headers.get('x-api-key');
-  return !!apiKey && apiKey === process.env.ADMIN_API_KEY;
-}
+export {
+  ADMIN_COOKIE_NAME,
+  createAdminToken,
+  verifyAdminToken,
+  verifyApiKey,
+  timingSafeEqualStr,
+  isAllowedAdminEmail,
+  type AdminSession,
+} from './admin-token';
 
 export async function getAdminSession(): Promise<AdminSession | null> {
   const cookieStore = await cookies();
-  const cookie = cookieStore.get(ADMIN_COOKIE_NAME);
-  if (!cookie) return null;
-
-  try {
-    const session = JSON.parse(cookie.value) as AdminSession;
-    if (!session.email || !session.name) return null;
-    return session;
-  } catch {
-    return null;
-  }
+  return verifyAdminToken(cookieStore.get(ADMIN_COOKIE_NAME)?.value);
 }
 
 export async function verifyAdminSession(): Promise<boolean> {
-  const session = await getAdminSession();
-  return !!session;
+  return !!(await getAdminSession());
 }
 
-export async function setAdminCookie(session: AdminSession) {
+export async function setAdminCookie(session: AdminSession): Promise<boolean> {
+  const token = createAdminToken(session);
+  if (!token) return false;
   const cookieStore = await cookies();
-  cookieStore.set(ADMIN_COOKIE_NAME, JSON.stringify(session), {
+  cookieStore.set(ADMIN_COOKIE_NAME, token, {
     httpOnly: true,
     secure: process.env.NODE_ENV === 'production',
     sameSite: 'lax',
-    maxAge: 7 * 24 * 60 * 60, // 7 days
+    maxAge: ADMIN_SESSION_TTL_SECONDS,
     path: '/',
   });
+  return true;
 }
 
 export async function clearAdminCookie() {
   const cookieStore = await cookies();
   cookieStore.delete(ADMIN_COOKIE_NAME);
-}
-
-export interface AdminSession {
-  email: string;
-  name: string;
-  picture?: string;
 }

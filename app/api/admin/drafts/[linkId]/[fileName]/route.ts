@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server';
 import fs from 'fs';
 import path from 'path';
 import { verifyAdminSession } from '@/lib/admin-auth';
+import { getLinkById } from '@/db';
+import { getDraftDirForLink, isSafeFileName, resolveInside } from '@/lib/security';
 
 export async function GET(
   request: Request,
@@ -13,17 +15,24 @@ export async function GET(
   }
 
   const { linkId, fileName } = await params;
-  const decodedFileName = decodeURIComponent(fileName);
-
-  // Sanity: reject path traversal
-  if (decodedFileName.includes('/') || decodedFileName.includes('..')) {
+  let decodedFileName: string;
+  try {
+    decodedFileName = decodeURIComponent(fileName);
+  } catch {
     return NextResponse.json({ error: 'Invalid file name' }, { status: 400 });
   }
 
-  const dataDir = process.env.DATABASE_PATH ? path.dirname(process.env.DATABASE_PATH) : './data';
-  const filePath = path.join(dataDir, 'drafts', linkId, decodedFileName);
-
-  if (!fs.existsSync(filePath)) {
+  // SECURITY (F179620): linkId must be a UUID of an existing link, fileName a
+  // single path component, and the resolved path must stay inside drafts/<linkId>.
+  if (!isSafeFileName(decodedFileName)) {
+    return NextResponse.json({ error: 'Invalid file name' }, { status: 400 });
+  }
+  const draftDir = getDraftDirForLink(linkId);
+  if (!draftDir || !getLinkById(linkId)) {
+    return NextResponse.json({ error: 'File not found' }, { status: 404 });
+  }
+  const filePath = resolveInside(draftDir, decodedFileName);
+  if (!filePath || !fs.existsSync(filePath) || !fs.statSync(filePath).isFile()) {
     return NextResponse.json({ error: 'File not found' }, { status: 404 });
   }
 

@@ -6,6 +6,7 @@ import {
   createVerificationCode,
   getVerificationCode,
   markCodeUsed,
+  recordFailedCodeAttempt,
   type SessionRow,
   type LinkRow,
 } from '@/db';
@@ -23,7 +24,8 @@ export function generateVerificationCode(): string {
   return code;
 }
 
-export function createAndStoreVerificationCode(linkId: string, email: string): string {
+export function createAndStoreVerificationCode(linkId: string, rawEmail: string): string {
+  const email = rawEmail.trim().toLowerCase();
   const code = generateVerificationCode();
   const now = new Date();
   const expiresAt = new Date(now.getTime() + VERIFICATION_CODE_EXPIRY_MINUTES * 60 * 1000);
@@ -39,9 +41,19 @@ export function createAndStoreVerificationCode(linkId: string, email: string): s
   return code;
 }
 
-export function verifyCodeAndCreateSession(linkId: string, email: string, code: string): string | null {
+export function verifyCodeAndCreateSession(linkId: string, rawEmail: string, rawCode: string): string | null {
+  const email = String(rawEmail).trim().toLowerCase();
+  const code = String(rawCode).trim();
+  if (!/^\d{6}$/.test(code)) {
+    recordFailedCodeAttempt(linkId, email);
+    return null;
+  }
   const record = getVerificationCode(linkId, email, code);
-  if (!record) return null;
+  if (!record) {
+    // SECURITY (F179571): every wrong guess counts; after MAX_CODE_ATTEMPTS the code is dead.
+    recordFailedCodeAttempt(linkId, email);
+    return null;
+  }
 
   markCodeUsed(record.id);
 

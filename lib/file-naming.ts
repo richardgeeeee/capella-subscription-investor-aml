@@ -112,5 +112,7 @@ export function formatLinkTag(firstName: string | null, lastName: string | null)
 function extractExt(fileName: string): string {
   const idx = fileName.lastIndexOf('.');
   if (idx <= 0) return '';
-  return fileName.slice(idx);
+  const ext = fileName.slice(idx).toLowerCase();
+  // SECURITY (F179621): only plain alphanumeric extensions reach display/Drive names.
+  return /^\.[a-z0-9]{1,5}$/.test(ext) ? ext : '';
 }

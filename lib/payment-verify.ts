@@ -85,12 +85,13 @@ async function extractFromPdf(filePath: string): Promise<PaymentExtractionResult
 
   // Scanned PDF — render to image via pdftoppm
   try {
-    const { execSync } = await import('child_process');
+    const { execFileSync } = await import('child_process');
     const os = await import('os');
     const path = await import('path');
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'payment-'));
     try {
-      execSync(`pdftoppm -png -r 200 -f 1 -l 1 "${filePath}" "${path.join(tmpDir, 'page')}"`, { timeout: 15000 });
+      // SECURITY (F179621): argv array, no shell — file names can never be interpreted as commands.
+      execFileSync('pdftoppm', ['-png', '-r', '200', '-f', '1', '-l', '1', filePath, path.join(tmpDir, 'page')], { timeout: 15000 });
       const pngs = fs.readdirSync(tmpDir).filter(f => f.endsWith('.png'));
       if (pngs.length > 0) {
         const imgBuf = fs.readFileSync(path.join(tmpDir, pngs[0]));

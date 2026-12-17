@@ -1,31 +1,38 @@
 import { NextResponse } from 'next/server';
-import { getLinksByEmail } from '@/db';
+import { getLinksByEmail, countRecentCodesForEmail } from '@/db';
 import { createAndStoreVerificationCode } from '@/lib/session';
 import { sendVerificationEmail } from '@/lib/email';
+import { rateLimit, clientIp } from '@/lib/security';
 
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+// SECURITY (F179571): the response is identical whether or not the email is an
+// investor, and no internal linkId is ever returned. Sends are rate limited.
 export async function POST(request: Request) {
-  const body = await request.json();
-  const { email } = body;
-
-  if (!email) {
-    return NextResponse.json({ error: 'email is required' }, { status: 400 });
+  if (!rateLimit(`resume:ip:${clientIp(request)}`, 10, 15 * 60 * 1000)) {
+    return NextResponse.json({ error: 'Too many requests, please try again later' }, { status: 429 });
   }
 
-  const links = getLinksByEmail(email.toLowerCase());
-  if (links.length === 0) {
-    return NextResponse.json({ found: false });
+  const body = await request.json().catch(() => ({}));
+  const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+  if (!email || !EMAIL_RE.test(email) || email.length > 254) {
+    return NextResponse.json({ error: 'A valid email is required' }, { status: 400 });
   }
 
-  // Use the most recent active link
+  const generic = NextResponse.json({ success: true });
+
+  const links = getLinksByEmail(email);
+  if (links.length === 0) return generic;
+
+  // At most 5 codes per email per hour.
+  if (countRecentCodesForEmail(email, 60) >= 5) return generic;
+
   const link = links[0];
-  const code = createAndStoreVerificationCode(link.id, email.toLowerCase());
-
+  const code = createAndStoreVerificationCode(link.id, email);
   try {
     await sendVerificationEmail(email, code, link.investor_name);
   } catch (err) {
     console.error('Failed to send verification email:', err);
-    return NextResponse.json({ error: 'Failed to send email' }, { status: 500 });
   }
-
-  return NextResponse.json({ found: true, linkId: link.id });
+  return generic;
 }
