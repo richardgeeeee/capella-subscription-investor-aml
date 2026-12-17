@@ -5,10 +5,9 @@ import { useRouter } from 'next/navigation';
 
 export default function Home() {
   const router = useRouter();
-  const [step, setStep] = useState<'email' | 'code' | 'not-found'>('email');
+  const [step, setStep] = useState<'email' | 'code'>('email');
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
-  const [linkId, setLinkId] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
@@ -26,12 +25,7 @@ export default function Home() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error);
 
-      if (!data.found) {
-        setStep('not-found');
-      } else {
-        setLinkId(data.linkId);
-        setStep('code');
-      }
+      setStep('code');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to send code');
     } finally {
@@ -48,7 +42,7 @@ export default function Home() {
       const res = await fetch('/api/auth/resume-verify', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, code, linkId }),
+        body: JSON.stringify({ email, code }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error);
@@ -112,7 +106,11 @@ export default function Home() {
         {step === 'code' && (
           <form onSubmit={handleVerifyCode}>
             <p className="text-sm text-gray-600 mb-4">
-              验证码已发送至 / Code sent to: <strong>{email}</strong>
+              如果 <strong>{email}</strong> 关联了有效的投资人链接，验证码已发送至该邮箱。
+            </p>
+            <p className="text-sm text-gray-500 mb-4">
+              If <strong>{email}</strong> is linked to an active submission, a code has been sent to it.
+              Otherwise, please use the unique link you received.
             </p>
             <label className="block text-sm font-medium text-gray-700 mb-2">
               请输入6位验证码 / Enter 6-digit code
@@ -142,25 +140,6 @@ export default function Home() {
               返回 / Back
             </button>
           </form>
-        )}
-
-        {step === 'not-found' && (
-          <div className="text-center">
-            <div className="mb-4 p-4 bg-amber-50 border border-amber-200 rounded-lg">
-              <p className="text-amber-700 text-sm">
-                未找到与此邮箱关联的有效链接。请使用管理员发送的专属链接。
-              </p>
-              <p className="text-amber-600 mt-1 text-sm">
-                No active submission found for this email. Please use the unique link you received.
-              </p>
-            </div>
-            <button
-              onClick={() => { setStep('email'); setError(''); }}
-              className="text-sm text-blue-600 hover:text-blue-800"
-            >
-              返回 / Back
-            </button>
-          </div>
         )}
 
         <div className="mt-6 pt-6 border-t text-center">

@@ -3,6 +3,7 @@ import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import { verifyAdminSession, getAdminSession } from '@/lib/admin-auth';
+import { getDraftDirForLink } from '@/lib/security';
 import { getLinkById, updateLink, updateLinkNotes, updateLinkTracking, regenerateLinkToken, deleteLink, logLinkEvent } from '@/db';
 import { SHARE_CLASSES } from '@/lib/constants';
 
@@ -111,9 +112,9 @@ export async function DELETE(_request: Request, { params }: { params: Promise<{ 
     }
   }
 
-  const dataDir = process.env.DATABASE_PATH ? path.dirname(process.env.DATABASE_PATH) : './data';
-  const draftDir = path.join(dataDir, 'drafts', linkId);
-  if (fs.existsSync(draftDir)) {
+  // SECURITY (F179620): never rm -rf a path derived from an unvalidated id.
+  const draftDir = getDraftDirForLink(link.id);
+  if (draftDir && fs.existsSync(draftDir)) {
     try {
       fs.rmSync(draftDir, { recursive: true, force: true });
     } catch (err) {

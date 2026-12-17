@@ -5,6 +5,7 @@ import { verifyAdminSession, getAdminSession } from '@/lib/admin-auth';
 import { getLinkById, getSubmissionsByLinkId, getTemplatesByLinkAndKind, logLinkEvent, type ContractTemplateRow } from '@/db';
 import { generateContract } from '@/lib/contract';
 import { formatAgreementName } from '@/lib/file-naming';
+import { getDraftDirForLink, isUuid, resolveInside } from '@/lib/security';
 
 const DRAFT_KINDS = ['client_agreement', 'subscription_agreement'] as const;
 
@@ -16,7 +17,7 @@ export async function POST(request: Request) {
 
   const body = await request.json();
   const { linkId } = body;
-  if (!linkId) {
+  if (!isUuid(linkId)) {
     return NextResponse.json({ error: 'linkId is required' }, { status: 400 });
   }
 
@@ -38,8 +39,8 @@ export async function POST(request: Request) {
   }
 
   // Output directory for drafts
-  const dataDir = process.env.DATABASE_PATH ? path.dirname(process.env.DATABASE_PATH) : './data';
-  const draftDir = path.join(dataDir, 'drafts', linkId);
+  const draftDir = getDraftDirForLink(link.id);
+  if (!draftDir) return NextResponse.json({ error: 'Invalid linkId' }, { status: 400 });
   if (!fs.existsSync(draftDir)) fs.mkdirSync(draftDir, { recursive: true });
 
   const generated: { kind: string; fileName: string; templateName: string }[] = [];
@@ -71,7 +72,8 @@ export async function POST(request: Request) {
         subscriptionDate,
         ext
       );
-      const filePath = path.join(draftDir, fileName);
+      const filePath = resolveInside(draftDir, path.basename(fileName));
+      if (!filePath) throw new Error('Invalid draft file name');
       fs.writeFileSync(filePath, result.buffer);
       generated.push({ kind, fileName, templateName: template.name });
     } catch (err) {
@@ -97,17 +99,16 @@ export async function GET(request: Request) {
 
   const url = new URL(request.url);
   const linkId = url.searchParams.get('linkId');
-  if (!linkId) {
-    return NextResponse.json({ error: 'linkId is required' }, { status: 400 });
+  // SECURITY (F179620): only list drafts/<uuid-of-existing-link>, never arbitrary dirs.
+  const draftDir = linkId ? getDraftDirForLink(linkId) : null;
+  if (!linkId || !draftDir || !getLinkById(linkId)) {
+    return NextResponse.json({ error: 'Invalid linkId' }, { status: 400 });
   }
-
-  const dataDir = process.env.DATABASE_PATH ? path.dirname(process.env.DATABASE_PATH) : './data';
-  const draftDir = path.join(dataDir, 'drafts', linkId);
   if (!fs.existsSync(draftDir)) {
     return NextResponse.json({ files: [] });
   }
 
-  const files = fs.readdirSync(draftDir).map(name => {
+  const files = fs.readdirSync(draftDir).filter(name => fs.statSync(path.join(draftDir, name)).isFile()).map(name => {
     const stat = fs.statSync(path.join(draftDir, name));
     return { name, size: stat.size, mtime: stat.mtime.toISOString() };
   });
