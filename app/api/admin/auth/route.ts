@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { setAdminCookie, clearAdminCookie, isAllowedAdminEmail, timingSafeEqualStr } from '@/lib/admin-auth';
 import { exchangeCodeForTokens, getGoogleUserInfo, isTrustedGoogleUser } from '@/lib/google-oauth';
+import { adminAuthRedirectUri, getCanonicalOrigin, resolveAuthOrigin } from '@/lib/auth-origin';
 
 const OAUTH_COOKIE = 'capella_oauth';
 
@@ -24,8 +25,10 @@ export async function GET(request: Request) {
   const state = url.searchParams.get('state');
   const error = url.searchParams.get('error');
 
-  const baseUrl = process.env.BASE_URL || 'http://localhost:3000';
-  const redirectUri = `${baseUrl}/api/admin/auth`;
+  // The callback completes on the allowed origin it was reached on; the host-only
+  // state cookie can only be present if the login also started on this host.
+  const baseUrl = resolveAuthOrigin(request) || getCanonicalOrigin();
+  const redirectUri = adminAuthRedirectUri(baseUrl);
   const fail = (msg: string) => NextResponse.redirect(`${baseUrl}/admin/login?error=${encodeURIComponent(msg)}`);
 
   // One-shot: read and clear the state/PKCE cookie regardless of outcome.
