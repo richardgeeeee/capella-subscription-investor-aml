@@ -1,7 +1,7 @@
 /**
  * TEST-ONLY preload: a virtual Google OAuth server.
  *
- * Loaded with `node --require tests/oauth/virtual-google.cjs server.js`.
+ * Loaded with `node --import ./tests/oauth/virtual-google.mjs server.js`.
  * Replaces globalThis.fetch for Google's token and userinfo endpoints ONLY;
  * any other URL goes to the real fetch. It is never imported by app code.
  *
@@ -16,9 +16,8 @@
  *   - each code is redeemed at most once
  * Every call is appended as one JSON line to $VIRTUAL_GOOGLE_LOG.
  */
-'use strict';
-const crypto = require('crypto');
-const fs = require('fs');
+import crypto from 'node:crypto';
+import fs from 'node:fs';
 
 const TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const USERINFO_URL = 'https://www.googleapis.com/oauth2/v2/userinfo';

@@ -1,7 +1,7 @@
 /**
  * End-to-end simulation of admin Google login across a default and a custom
  * domain, against the real production build (`next build` standalone output)
- * with a virtual Google (tests/oauth/virtual-google.cjs). No network access,
+ * with a virtual Google (tests/oauth/virtual-google.mjs). No network access,
  * no real credentials: client id/secret and session secret are random per run.
  *
  * Run:  npm run build && npm run test:oauth
@@ -22,11 +22,11 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const STANDALONE = path.join(ROOT, '.next', 'standalone');
-const PRELOAD = path.join(ROOT, 'tests', 'oauth', 'virtual-google.cjs');
+const PRELOAD = pathToFileURL(path.join(ROOT, 'tests', 'oauth', 'virtual-google.mjs')).href;
 
 const DEFAULT_HOST = 'localhost'; // stands in for the Railway default domain
 const CUSTOM_HOST = 'subscription.example.test'; // stands in for the custom domain
@@ -59,7 +59,7 @@ async function startServer({ port, adminAuthOrigins }) {
     TEMPLATE_DIR: path.join(dir, 'templates'),
     VIRTUAL_GOOGLE_LOG: logFile,
   };
-  const child = spawn(process.execPath, ['--require', PRELOAD, 'server.js'], { cwd: STANDALONE, env, stdio: ['ignore', 'pipe', 'pipe'] });
+  const child = spawn(process.execPath, ['--import', PRELOAD, 'server.js'], { cwd: STANDALONE, env, stdio: ['ignore', 'pipe', 'pipe'] });
   let output = '';
   child.stdout.on('data', d => { output += d; });
   child.stderr.on('data', d => { output += d; });
