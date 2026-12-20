@@ -1,4 +1,5 @@
 import fs from 'fs';
+import { getDraftDirForLink } from './security';
 import path from 'path';
 import {
   getSubmissionById,
@@ -199,8 +200,8 @@ type UploadFn = (params: { fileName: string; documentType: string; file: File })
 
 async function syncDraftAgreements(link: LinkRow, folderName: string, upload: UploadFn): Promise<void> {
   void folderName; // folderName is resolved inside upload(); kept for future logging
-  const draftDir = path.join(process.env.DATABASE_PATH ? path.dirname(process.env.DATABASE_PATH) : './data', 'drafts', link.id);
-  if (!fs.existsSync(draftDir)) return;
+  const draftDir = getDraftDirForLink(link.id);
+  if (!draftDir || !fs.existsSync(draftDir)) return;
 
   const files = fs.readdirSync(draftDir);
   for (const fileName of files) {

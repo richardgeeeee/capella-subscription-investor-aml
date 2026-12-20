@@ -255,6 +255,10 @@ function runMigrations(db: Database.Database) {
   if (!columnExists(db, 'links', 'admin_notes')) {
     db.exec(`ALTER TABLE links ADD COLUMN admin_notes TEXT`);
   }
+  // verification_codes — failed attempt counter (F179571 brute-force protection)
+  if (!columnExists(db, 'verification_codes', 'attempts')) {
+    db.exec(`ALTER TABLE verification_codes ADD COLUMN attempts INTEGER NOT NULL DEFAULT 0`);
+  }
   if (!columnExists(db, 'links', 'track_asset_proof')) db.exec(`ALTER TABLE links ADD COLUMN track_asset_proof INTEGER NOT NULL DEFAULT 0`);
   if (!columnExists(db, 'links', 'track_address_proof')) db.exec(`ALTER TABLE links ADD COLUMN track_address_proof INTEGER NOT NULL DEFAULT 0`);
   if (!columnExists(db, 'links', 'track_identity_proof')) db.exec(`ALTER TABLE links ADD COLUMN track_identity_proof INTEGER NOT NULL DEFAULT 0`);
@@ -523,9 +527,33 @@ export function getVerificationCode(linkId: string, email: string, code: string)
   const db = getDb();
   return db.prepare(`
     SELECT * FROM verification_codes
-    WHERE link_id = ? AND email = ? AND code = ? AND used = 0 AND expires_at > datetime('now')
+    WHERE link_id = ? AND email = ? AND code = ? AND used = 0
+      AND attempts < ?
+      AND expires_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
     ORDER BY created_at DESC LIMIT 1
-  `).get(linkId, email, code) as VerificationCodeRow | undefined;
+  `).get(linkId, email, code, MAX_CODE_ATTEMPTS) as VerificationCodeRow | undefined;
+}
+
+/** Max wrong guesses before all outstanding codes for (link, email) are burned. */
+export const MAX_CODE_ATTEMPTS = 5;
+
+/** Record a wrong guess against every outstanding code for this link+email. */
+export function recordFailedCodeAttempt(linkId: string, email: string) {
+  const db = getDb();
+  return db.prepare(`
+    UPDATE verification_codes SET attempts = attempts + 1
+    WHERE link_id = ? AND email = ? AND used = 0
+  `).run(linkId, email);
+}
+
+/** Number of codes issued for this email in the last `minutes` minutes. */
+export function countRecentCodesForEmail(email: string, minutes: number): number {
+  const db = getDb();
+  const row = db.prepare(`
+    SELECT COUNT(*) AS n FROM verification_codes
+    WHERE email = ? AND created_at > datetime('now', ?)
+  `).get(email, `-${minutes} minutes`) as { n: number };
+  return row.n;
 }
 
 export function markCodeUsed(id: string) {
@@ -925,6 +953,7 @@ export interface VerificationCodeRow {
   created_at: string;
   expires_at: string;
   used: number;
+  attempts: number;
 }
 
 export interface SubmissionRow {

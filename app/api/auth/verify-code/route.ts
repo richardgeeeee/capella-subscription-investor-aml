@@ -2,9 +2,13 @@ import { NextResponse } from 'next/server';
 import { validateToken } from '@/lib/token';
 import { verifyCodeAndCreateSession, setSessionCookie } from '@/lib/session';
 import { logLinkEvent, getLinkEvents } from '@/db';
+import { rateLimit, clientIp } from '@/lib/security';
 
 export async function POST(request: Request) {
-  const body = await request.json();
+  if (!rateLimit(`verify-code:ip:${clientIp(request)}`, 20, 15 * 60 * 1000)) {
+    return NextResponse.json({ error: 'Too many attempts, please try again later' }, { status: 429 });
+  }
+  const body = await request.json().catch(() => ({}));
   const { token, email, code } = body;
 
   if (!token || !email || !code) {

@@ -1,5 +1,5 @@
 import { PDFDocument, rgb, StandardFonts, type PDFFont, type PDFImage, type PDFPage } from 'pdf-lib';
-import { execSync } from 'child_process';
+import { execFileSync } from 'child_process';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
@@ -105,7 +105,8 @@ export async function generateCertifiedPdf(
     if (!loaded) {
       const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'certify-'));
       try {
-        execSync(`pdftoppm -png -r 200 "${storedPath}" "${path.join(tmpDir, 'page')}"`, { timeout: 30000 });
+        // SECURITY (F179621): argv array, no shell — file names can never be interpreted as commands.
+        execFileSync('pdftoppm', ['-png', '-r', '200', storedPath, path.join(tmpDir, 'page')], { timeout: 30000 });
         const pngFiles = fs.readdirSync(tmpDir).filter(f => f.endsWith('.png')).sort();
         for (const pngFile of pngFiles) {
           const pngBuf = fs.readFileSync(path.join(tmpDir, pngFile));

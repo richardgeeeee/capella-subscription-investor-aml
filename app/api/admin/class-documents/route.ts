@@ -3,6 +3,7 @@ import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import { verifyAdminSession } from '@/lib/admin-auth';
+import { safeExtension } from '@/lib/security';
 import { getShareClassDocuments, getAllShareClassDocuments, createShareClassDocument } from '@/db';
 import { SHARE_CLASSES } from '@/lib/constants';
 
@@ -39,7 +40,9 @@ export async function POST(request: Request) {
   if (!fs.existsSync(classDir)) fs.mkdirSync(classDir, { recursive: true });
 
   const id = crypto.randomUUID();
-  const ext = path.extname(file.name);
+  // SECURITY (F179621): whitelist the stored extension.
+  const ext = safeExtension(file.name, file.type);
+  if (!ext) return NextResponse.json({ error: 'Unsupported file extension' }, { status: 400 });
   const filePath = path.join(classDir, `${id}${ext}`);
   const buffer = Buffer.from(await file.arrayBuffer());
   fs.writeFileSync(filePath, buffer);

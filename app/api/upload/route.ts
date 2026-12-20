@@ -7,6 +7,7 @@ import { getSessionFromCookie } from '@/lib/session';
 import { createUploadedFile, getOrCreateSubmission, getFilesByLinkId, deleteFileById, getSubmissionVersions, getFileById } from '@/db';
 import { MAX_FILE_SIZE, ACCEPTED_MIME_TYPES } from '@/lib/constants';
 import { formatDisplayName } from '@/lib/file-naming';
+import { safeExtension } from '@/lib/security';
 
 export async function POST(request: Request) {
   const session = await getSessionFromCookie();
@@ -40,6 +41,11 @@ export async function POST(request: Request) {
 
   if (!ACCEPTED_MIME_TYPES.includes(file.type)) {
     return NextResponse.json({ error: 'Unsupported file type' }, { status: 400 });
+  }
+  // SECURITY (F179621): never reuse the client-supplied extension verbatim.
+  const ext = safeExtension(file.name, file.type);
+  if (!ext) {
+    return NextResponse.json({ error: 'Unsupported file extension' }, { status: 400 });
   }
 
   // Ensure upload directory exists
@@ -81,7 +87,6 @@ export async function POST(request: Request) {
 
   // Save file
   const fileId = crypto.randomUUID();
-  const ext = path.extname(file.name) || '.bin';
   const storedPath = path.join(linkDir, `${fileId}${ext}`);
   const buffer = Buffer.from(await file.arrayBuffer());
   fs.writeFileSync(storedPath, buffer);
