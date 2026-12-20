@@ -6,7 +6,9 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "test:unit": "tsx --test lib/auth-origin.test.ts",
+    "test:oauth": "node --test tests/oauth/admin-oauth.e2e.test.mjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^5.2.2",
